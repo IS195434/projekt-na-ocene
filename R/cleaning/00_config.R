@@ -61,6 +61,10 @@ cleaning_config <- list(
   # Wartości powyżej (np. 639) są zamieniane na NA i oznaczane flagą
   # `min_nights_invalid` = TRUE. 365 = nie da się zarezerwować więcej niż rok.
   max_minimum_nights = 365,
+  # Imputacja ceny lasem losowym (wybór metody: test w compare_imputation.R).
+  # seed -> powtarzalne wyniki; ntree -> liczba drzew (więcej = wolniej).
+  impute_seed  = 2026,
+  impute_ntree = 100,
   
   # ---------------------------------------------------------------------------
   # 3. OCZEKIWANA STRUKTURA DANYCH WEJŚCIOWYCH
