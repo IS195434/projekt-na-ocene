@@ -1,0 +1,30 @@
+<!-- ================================================================
+  Plik-dziecko: kasia.Rmd   |   Właściciel: Kasia
+  * Edytuje TYLKO właściciel.
+  * BEZ nagłówka YAML (--- title ... ---) – ma go tylko raport główny.
+  * Nazwy chunków i obiektów zaczynaj od 'kasia_' / 'kasia-'.
+  * NIE zmieniaj obiektu `listings` – twórz własne obiekty.
+================================================================= -->
+
+# Kasia
+
+```{r kasia-dane, include=FALSE}
+# Dzięki temu możesz uruchamiać ten plik samodzielnie (Ctrl+Alt+R).
+# W raporcie głównym `listings` już istnieje, więc ten kod się pominie.
+if (!exists("listings")) {
+  modul <- here::here("R", "cleaning", "run_cleaning.R")
+  listings <- if (file.exists(modul)) {
+    source(modul)$value
+  } else {
+    readr::read_csv(here::here("data", "raw", "listings.csv"),
+                    col_types = readr::cols(id = "c", host_id = "c"))
+  }
+}
+```
+
+Tu opisz, co analizujesz i jakie są wnioski.
+
+```{r kasia-przyklad}
+kasia_typy <- dplyr::count(listings, room_type)
+kasia_typy
+```
