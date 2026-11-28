@@ -13,19 +13,12 @@ knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 library(dplyr)
 ```
 
-# Dane i czyszczenie (Ihor)
+```{r dane, include=FALSE}
+# Czyste dane z modułu czyszczenia (R/cleaning/, właściciel: Ihor)
+listings <- source(here::here("R", "cleaning", "run_cleaning.R"))$value
+```
 
-```{r dane}
-# Gdy moduł czyszczenia będzie gotowy, dane pójdą przez niego automatycznie.
-modul <- here::here("R", "cleaning", "run_cleaning.R")
-listings <- if (file.exists(modul)) {
-  source(modul)$value
-} else {
-  # TYMCZASOWO: surowe dane, dopóki run_cleaning.R nie istnieje
-  readr::read_csv(here::here("data", "raw", "listings.csv"),
-                  col_types = readr::cols(id = "c", host_id = "c"))
-}
-dim(listings)
+```{r ihor, child = here::here("analysis", "ihor.Rmd")}
 ```
 
 ```{r kasia, child = here::here("analysis", "kasia.Rmd")}

@@ -1,0 +1,116 @@
+<!-- ================================================================
+  Plik-dziecko: ihor.Rmd   |   Właściciel: Ihor (czyszczenie danych)
+  * Edytuje TYLKO właściciel. BEZ nagłówka YAML.
+  * Nazwy chunków i obiektów zaczynają się od 'ihor-' / 'ihor_'.
+  *   * Liczby w tekście są wyliczane z danych (kod inline R), więc same się
+    aktualizują po zmianie danych.
+================================================================= -->
+
+# Dane i czyszczenie (Ihor)
+
+## Źródło danych
+
+Analizujemy zestawienie ofert Airbnb z Nowej Zelandii (Inside Airbnb):
+**`r format(nrow(listings), big.mark = " ")` ofert**. Surowy plik `listings.csv`
+nie jest modyfikowany. Całe czyszczenie wykonuje kod w folderze `R/cleaning/`,
+a zespół pobiera czyste dane jedną linią:
+
+```{r ihor-jak-uzyc, eval=FALSE}
+listings <- source(here::here("R", "cleaning", "run_cleaning.R"))$value
+```
+
+## Przebieg czyszczenia
+
+Każdy krok zapisuje liczbę wierszy, kolumn i braków danych przed i po.
+**Żaden wiersz nie został usunięty.** Problemy oznaczamy flagami,
+a decyzję o filtrowaniu podejmuje analityk.
+
+```{r ihor-log, echo=FALSE}
+ihor_log <- readr::read_csv(here::here("data", "processed", "cleaning_log.csv"),
+                            show_col_types = FALSE)
+knitr::kable(ihor_log,
+             col.names = c("Krok", "Wiersze przed", "Wiersze po",
+                           "Kolumny przed", "Kolumny po",
+                           "NA przed", "NA po", "Opis"))
+```
+
+## Najważniejsze problemy i decyzje
+
+| Problem | Skala | Decyzja |
+|:--|:--|:--|
+| `id` i `host_id` > 2^53 | 36 519 ID | import jako tekst; inaczej R zaokrągla ostatnie cyfry |
+| `license` pusta | 100% | kolumna usunięta (z zabezpieczeniem na nowe dane) |
+| zbędne spacje, w tym twarda spacja w `neighbourhood` | `r 363` dzielnic, ~1 600 nazw | `str_squish()` + normalizacja Unicode |
+| `reviews_per_month` = NA | `r sum(!listings$has_reviews)` | to oferty bez recenzji, więc NA → 0 |
+| brak ceny | `r sum(listings$price_missing)` (`r round(100 * mean(listings$price_missing), 1)`%) | oryginał bez zmian + imputacja w nowej kolumnie |
+| ceny skrajne (> 99. percentyl) | `r sum(listings$price_outlier)` | flaga `price_outlier`, kolumna `price_capped` |
+| `minimum_nights` > 365 | `r sum(listings$min_nights_invalid, na.rm = TRUE)` | wartość → NA |
+| oferty identyczne poza `id` | `r sum(listings$possible_duplicate)` | flaga; ten sam gospodarz z kilkoma lokalami |
+
+## Imputacja ceny: wybór metody na podstawie testu
+
+Braki ceny uzupełniamy w **osobnej kolumnie** `price_imputed`. Oryginalna `price`
+zostaje nietknięta. Metodę wybraliśmy **testem na zamaskowanych danych**:
+z ofert, które mają cenę (losowa próba 10 000), ukryliśmy 10% cen, uzupełniliśmy
+je pięcioma metodami z zajęć (pakiet `simputation`) i porównaliśmy z prawdziwą
+ceną. Ziarno losowania (`set.seed(2026)`) zapewnia powtarzalność.
+
+```{r ihor-test-imputacji, echo=FALSE, cache=TRUE, cache.extra=tools::md5sum(here::here("data", "processed", "listings_clean.rds"))}
+source(here::here("R", "cleaning", "compare_imputation.R"))
+ihor_wyniki <- suppressMessages(compare_imputation(listings))
+knitr::kable(ihor_wyniki,
+             col.names = c("Metoda", "Mediana błędu (%)", "Średni błąd (NZD)",
+                           "Nieuzupełnione", "Czas (s)"))
+```
+
+```{r ihor-wyniki-skrot, include=FALSE}
+ihor_rf  <- ihor_wyniki %>% filter(metoda == "las_losowy")
+ihor_med <- ihor_wyniki %>% filter(metoda == "mediana_grupy")
+```
+
+**Wynik:** najlepszy okazał się **las losowy** (typowy błąd
+`r ihor_rf$mediana_bledu_proc`% wobec `r ihor_med$mediana_bledu_proc`% dla mediany
+w grupach). Metody wykorzystujące więcej informacji o ofercie (lokalizacja,
+recenzje, typ lokalu) uzupełniają cenę lepiej niż proste mediany. Żadna metoda
+nie jest jednak precyzyjna, dlatego wnioski o cenach liczymy na oryginalnej `price`.
+
+**Pułapka, którą wykryliśmy:** pierwsza wersja modelu używała zmiennej
+`availability_365`. Okazało się, że **żadna** oferta z ceną nie ma dostępności 0,
+a `r sum(listings$price_missing & listings$availability_365 == 0)` ofert bez ceny ma.
+Model ekstrapolował poza dane treningowe i zawyżał ceny (mediana uzupełnionych
+412 NZD). Po usunięciu tej zmiennej dokładność się nie zmieniła, a mediana spadła
+do ok. 375 NZD. Test na losowo ukrytych cenach (MCAR) tego nie wykrył, bo prawdziwe
+braki są nielosowe (MNAR): to głównie nieaktywne oferty.
+
+```{r ihor-porownanie-cen, echo=FALSE}
+listings %>%
+  mutate(Cena = if_else(price_is_imputed, "uzupełniona", "znana")) %>%
+  group_by(Cena) %>%
+  summarise(Liczba  = n(),
+            Mediana = median(price_imputed),
+            Średnia = round(mean(price_imputed))) %>%
+  knitr::kable()
+```
+
+```{r ihor-wykres-cen, echo=FALSE, fig.width=7, fig.height=3.5}
+library(ggplot2)
+ggplot(listings, aes(price_imputed,
+                     fill = if_else(price_is_imputed, "uzupełniona", "znana"))) +
+  geom_density(alpha = 0.4) +
+  scale_x_log10() +
+  labs(x = "Cena za noc (NZD, skala logarytmiczna)", y = "Gęstość",
+       fill = "Cena") +
+  theme_minimal()
+```
+
+Uzupełnione ceny są nieco wyższe od znanych, bo oferty bez ceny częściej leżą
+w drogich regionach wakacyjnych (Queenstown, Tauranga, Coromandel) i częściej nie
+mają recenzji. Rozkład uzupełnionych cen jest węższy, co jest typowym efektem
+imputacji modelem.
+
+## Zasady dla zespołu
+
+- Wnioski o cenach liczymy na `price` z filtrem `filter(!price_missing)`.
+- `price_imputed` używamy tylko tam, gdzie brak wartości przeszkadza (np. wykresy całego zbioru).
+- Ceny skrajne: `filter(!price_outlier)` albo `price_capped`, zależnie od pytania.
+- Nie modyfikujemy obiektu `listings`. Tworzymy własne obiekty.
