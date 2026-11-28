@@ -65,6 +65,9 @@ cleaning_config <- list(
   # seed -> powtarzalne wyniki; ntree -> liczba drzew (więcej = wolniej).
   impute_seed  = 2026,
   impute_ntree = 100,
+  # Ile ofert losuje każde drzewo lasu (jak w teście: 10 tys.).
+  # Pełne dane (47 tys.) = ponad 8 min; 10 tys. = ok. 30 s, ta sama dokładność.
+  impute_sampsize = 10000,
   
   # ---------------------------------------------------------------------------
   # 3. OCZEKIWANA STRUKTURA DANYCH WEJŚCIOWYCH

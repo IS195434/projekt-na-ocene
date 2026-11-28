@@ -34,6 +34,8 @@
 #     a 3 741 ofert bez ceny – tak. Model ekstrapolowałby poza dane
 #     treningowe i zawyżał ceny (mediana 412 zamiast ~368). Dokładność
 #     w teście prawie bez zmian (28,6% -> 28,9%).
+#   - sampsize = 10 000: każde drzewo uczy się na losowych 10 tys. ofert
+#     (jak w teście). Na pełnych danych imputacja trwała 507 s.
 #
 # WEJŚCIE:  tibble po 04_outliers_flags.R (23 kolumny)
 # WYJŚCIE:  te same wiersze + 2 kolumny (25): price_imputed, price_is_imputed
@@ -44,10 +46,12 @@
 #' @param df tibble po flag_outliers()
 #' @param seed ziarno losowania (zwykle cleaning_config$impute_seed)
 #' @param ntree liczba drzew (zwykle cleaning_config$impute_ntree)
+#' @param sampsize liczba ofert losowanych do każdego drzewa
+#'   (zwykle cleaning_config$impute_sampsize)
 #' @return tibble z price_imputed i price_is_imputed; `price` bez zmian
 #' @examples
 #' s5 <- impute_price(s4, 2026, 100)
-impute_price <- function(df, seed, ntree) {
+impute_price <- function(df, seed, ntree, sampsize = 10000) {
   
   set.seed(seed)
   start <- Sys.time()
@@ -64,7 +68,7 @@ impute_price <- function(df, seed, ntree) {
     d,
     log_price_imp ~ room_type + latitude + longitude +
       number_of_reviews + reviews_per_month + calculated_host_listings_count,
-    ntree = ntree
+    ntree = ntree, sampsize = sampsize
   )
   
   # Wariant awaryjny: mediana typu lokalu (gdyby coś zostało puste)
