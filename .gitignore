@@ -2,3 +2,13 @@
 .Rhistory
 .RData
 .Ruserdata
+
+# Dane i pliki generowane – nie trafiają do Gita
+data/
+listings.csv
+*.html
+raport_glowny_cache/
+raport_glowny_files/
+.RData
+.Rhistory
+.Rproj.user/
